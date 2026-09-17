@@ -22,10 +22,12 @@ export const runTest = async ({
   documentTypes,
   contentDirPath: contentDirPath_,
   relativeFilePath: relativeFilePath_,
+  previousCache,
 }: {
   documentTypes: DocumentTypes
   contentDirPath: string
   relativeFilePath: string
+  previousCache?: core.DataCache.Cache
 }) => {
   const eff = T.gen(function* ($) {
     const relativeFilePath = unknownToRelativePosixFilePath(relativeFilePath_)
@@ -59,7 +61,7 @@ export const runTest = async ({
           coreSchemaDef,
           filePathPatternMap,
           options,
-          previousCache: undefined,
+          previousCache,
           contentTypeMap,
         }),
         These.effectToEither,

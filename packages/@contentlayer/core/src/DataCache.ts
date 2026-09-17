@@ -27,7 +27,7 @@ export namespace DataCache {
     hasWarnings: boolean
     /**
      * The `documentHash` is used to determine if a document has changed and it's value-generation is implemented
-     * by a given plugin (e.g. based on the last-edit date in source-files)
+     * by a given plugin (e.g. a hash of the file contents in source-files)
      */
     documentHash: string
     documentTypeName: string
