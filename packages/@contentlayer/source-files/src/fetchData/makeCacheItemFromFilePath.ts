@@ -1,6 +1,6 @@
 import type * as core from '@contentlayer2/core'
 import type { AbsolutePosixFilePath, RelativePosixFilePath } from '@contentlayer2/utils'
-import { filePathJoin, fs } from '@contentlayer2/utils'
+import { filePathJoin, fs, hashObject } from '@contentlayer2/utils'
 import type { HasConsole } from '@contentlayer2/utils/effect'
 import { identity, O, OT, pipe, T, These } from '@contentlayer2/utils/effect'
 import matter from 'gray-matter'
@@ -40,12 +40,10 @@ export const makeCacheItemFromFilePath = ({
     T.gen(function* ($) {
       const fullFilePath = filePathJoin(contentDirPath, relativeFilePath)
 
-      const documentHash = yield* $(
-        pipe(
-          fs.stat(fullFilePath),
-          T.map((_) => _.mtime.getTime().toString()),
-        ),
-      )
+      // Hash the file contents (not the mtime): git doesn't preserve mtimes, so a fresh clone
+      // (e.g. CI, Vercel) would otherwise invalidate every cached document.
+      const fileContent = yield* $(fs.readFile(fullFilePath))
+      const documentHash = yield* $(hashObject(fileContent))
 
       // return previous cache item if it exists
       if (
@@ -60,7 +58,7 @@ export const makeCacheItemFromFilePath = ({
         return These.succeed(cacheItem)
       }
 
-      const rawContent = yield* $(processRawContent({ fullFilePath, relativeFilePath }))
+      const rawContent = yield* $(processRawContent({ fileContent, relativeFilePath }))
 
       const [{ documentTypeDef }, warnings] = yield* $(
         pipe(
@@ -111,9 +109,9 @@ export const makeCacheItemFromFilePath = ({
     }),
     T.mapError((error) => {
       switch (error._tag) {
-        case 'fs.StatError':
         case 'fs.ReadFileError':
         case 'fs.FileNotFoundError':
+        case 'HashError':
           return new FetchDataError.UnexpectedError({ error, documentFilePath: relativeFilePath })
         default:
           return error
@@ -123,25 +121,22 @@ export const makeCacheItemFromFilePath = ({
   )
 
 const processRawContent = ({
-  fullFilePath,
+  fileContent,
   relativeFilePath,
 }: {
-  fullFilePath: AbsolutePosixFilePath
+  fileContent: string
   relativeFilePath: RelativePosixFilePath
 }): T.Effect<
-  OT.HasTracer & fs.HasFs,
+  OT.HasTracer,
   | FetchDataError.UnsupportedFileExtension
   | FetchDataError.InvalidFrontmatterError
   | FetchDataError.InvalidMarkdownFileError
   | FetchDataError.InvalidJsonFileError
-  | FetchDataError.InvalidYamlFileError
-  | fs.FileNotFoundError
-  | fs.ReadFileError,
+  | FetchDataError.InvalidYamlFileError,
   RawContent
 > =>
   pipe(
     T.gen(function* ($) {
-      const fileContent = yield* $(fs.readFile(fullFilePath))
       const filePathExtension = relativeFilePath.toLowerCase().split('.').pop()!
 
       switch (filePathExtension) {
